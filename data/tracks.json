@@ -1,0 +1,429 @@
+{
+  "tracks": [
+    {
+      "id": "data-engineering",
+      "title": "Data Engineering",
+      "subtitle": "Pipelines de solicitudes, cartera y pagos",
+      "description": "Construye pipelines medallion, reconcilia clientes y créditos, optimiza PySpark y automatiza el procesamiento nocturno de riesgo de crédito.",
+      "icon": "⚙️",
+      "color": "#7AB800",
+      "estimatedMinutes": 105,
+      "participantCount": 0,
+      "steps": [
+        {
+          "id": "de-step-1",
+          "stepNumber": 1,
+          "title": "Explora el modelo de riesgo de crédito",
+          "description": "Abre un notebook y usa Genie Code para entender las cinco tablas sintéticas del workshop.",
+          "prompt": "Muéstrame todas las tablas disponibles en el catálogo workshop, schema gold. Para cada tabla incluye: nombre, número de filas, columnas con tipo de dato, propiedades de tabla y 3 filas de ejemplo. Identifica las relaciones entre dim_clientes, dim_sucursales, fact_transacciones, fact_cartera_creditos y fact_kpis_diarios. Formatea el resultado como tablas legibles.",
+          "expectedOutput": "Inventario de cinco tablas, sus claves principales y las relaciones customer_id, branch_id y region_code.",
+          "tips": [
+            "Los datos son sintéticos; no representan clientes ni cifras reales de Banco Popular.",
+            "Si no ves las tablas, solicita USE CATALOG, USE SCHEMA y SELECT sobre workshop.gold."
+          ],
+          "warningNote": null
+        },
+        {
+          "id": "de-step-2",
+          "stepNumber": 2,
+          "title": "Genera un pipeline medallion de solicitudes",
+          "description": "Convierte un archivo de solicitudes de crédito en tablas Bronze, Silver y Gold con controles de calidad.",
+          "prompt": "Genera un notebook PySpark para procesar /Volumes/workshop/raw/solicitudes_credito.csv. Bronze: ingesta completa a workshop.bronze.solicitudes_raw y conserva _ingest_timestamp y _source_file. Silver: elimina duplicados por application_id, valida income_cop > 0, requested_amount_cop > 0, debt_to_income entre 0 y 1, credit_score entre 300 y 850, convierte application_date a DATE y normaliza product_type y region_code. Escribe workshop.silver.solicitudes_clean. Gold: agrega por fecha, región, segmento y producto el total de solicitudes, aprobadas, approval_rate, monto solicitado, monto aprobado, tiempo promedio de decisión y score promedio. Escribe workshop.gold.solicitudes_resumen_diario. Haz el notebook idempotente, agrega TBLPROPERTIES layer, domain='credit-risk', classification='restricted', habilita Change Data Feed y termina con dbutils.notebook.exit(json.dumps(summary)).",
+          "expectedOutput": "Notebook ejecutable con tres capas, reglas de calidad, métricas diarias y resumen JSON final.",
+          "tips": [
+            "Separa los registros rechazados por calidad en una tabla quarantine para explicar cada descarte.",
+            "No incluyas nombres, documentos ni datos personales reales."
+          ],
+          "warningNote": null
+        },
+        {
+          "id": "de-step-3",
+          "stepNumber": 3,
+          "title": "Reconcilia clientes, cartera y pagos",
+          "description": "Detecta clientes duplicados, créditos huérfanos y transacciones sin cliente maestro.",
+          "prompt": "Escribe un notebook PySpark que reconcilie workshop.gold.dim_clientes, workshop.gold.fact_cartera_creditos y workshop.gold.fact_transacciones. Incluye: 1) customer_id duplicados en dim_clientes; 2) créditos sin cliente maestro con LEFT ANTI JOIN; 3) transacciones sin cliente maestro; 4) clientes con crédito pero sin pagos tipo Pago_Credito en los últimos 90 días; 5) resumen por región con saldo expuesto, cartera con más de 30 días de mora y cantidad de anomalías. Muestra cada resultado con display() y explica el impacto para riesgo de crédito y reportes regulatorios.",
+          "expectedOutput": "Cinco secciones de reconciliación con LEFT ANTI JOIN, agregaciones de exposición y un resumen ejecutivo.",
+          "tips": [
+            "El generador incluye identificadores huérfanos y duplicados intencionales.",
+            "Diferencia problemas de integridad referencial de clientes simplemente inactivos."
+          ],
+          "warningNote": null
+        },
+        {
+          "id": "de-step-4",
+          "stepNumber": 4,
+          "title": "Automatiza el procesamiento nocturno",
+          "description": "Crea un Lakeflow Job para ingesta, transformación, validación y publicación.",
+          "prompt": "Genera código Python con Databricks SDK para crear un Job llamado 'Banco Popular - Riesgo de Crédito Nocturno'. Tareas: ingest_bronze, transform_silver, validate_dq y publish_gold, con dependencias secuenciales y notebooks bajo /Workspace/Shared/banco-popular/. Usa serverless jobs, schedule diario 05:00 America/Bogota, timeout de 60 minutos por tarea, reintentos automáticos, notificaciones por falla y tags domain='credit-risk', data_origin='synthetic', environment='workshop'. Cada notebook debe retornar un resumen JSON y la tarea DQ debe bloquear publish_gold si existen fallas críticas.",
+          "expectedOutput": "Definición completa del Job con cuatro tareas, schedule, dependencias, alertas y control de calidad.",
+          "tips": [
+            "El procesamiento es sintético y de workshop; cambia paths y grupos antes de usar el patrón en otro entorno."
+          ],
+          "warningNote": null
+        },
+        {
+          "id": "de-step-5",
+          "stepNumber": 5,
+          "title": "Optimiza una consulta de cartera",
+          "description": "Encuentra bugs y problemas de rendimiento en un procesamiento PySpark típico.",
+          "prompt": "Analiza y corrige este código: df = spark.read.table('workshop.gold.fact_cartera_creditos'); filtered = df.filter(df.application_date > '2026-01-01'); result = filtered.groupBy('region_code').agg(sum('outstanding_balance_cop'), sum(when(col('days_past_due') > 30, col('outstanding_balance_cop')).otherwise(0)), count('*')); dim = spark.read.table('workshop.gold.dim_sucursales'); final = result.join(dim, 'region_code'); pdf = final.toPandas(); pdf.sort_values('outstanding_balance_cop'). Identifica columnas ambiguas, multiplicación de filas por el join, falta de aliases, filtros de fecha, manejo de NULL, riesgo de toPandas y ordenamiento no asignado. Genera una versión corregida y escalable.",
+          "expectedOutput": "Explicación de cada problema y código corregido sin multiplicación ni recolección innecesaria al driver.",
+          "tips": [
+            "Agrega la dimensión de sucursales antes del join o deduplica por region_code."
+          ],
+          "warningNote": null
+        },
+        {
+          "id": "de-step-6",
+          "stepNumber": 6,
+          "title": "Crea un asistente técnico de cartera",
+          "description": "Usa el contexto del schema y Foundation Model API para responder preguntas de ingeniería.",
+          "prompt": "Crea un notebook con: get_schema_context(catalog, schema), call_fmapi(system_prompt, user_message) usando Databricks SDK y el endpoint databricks-claude-sonnet-4, y answer_question(question). El system prompt debe aclarar que los datos son sintéticos, exigir respuestas en español, citar tablas y no mostrar customer_id individuales. Prueba: '¿Qué regiones concentran mayor saldo vencido?' y '¿Qué problemas de calidad podrían distorsionar la tasa de mora?'.",
+          "expectedOutput": "Tres funciones y dos respuestas con tablas fuente, cifras agregadas y advertencia de datos sintéticos.",
+          "tips": [
+            "No imprimas tokens ni incluyas credenciales en el notebook."
+          ],
+          "warningNote": "Requiere acceso a Foundation Model API."
+        },
+        {
+          "id": "de-step-7",
+          "stepNumber": 7,
+          "title": "Auto-documenta el modelo bancario",
+          "description": "Genera un Data Dictionary para riesgo, auditoría y gobierno.",
+          "prompt": "Genera un notebook que documente las cinco tablas de workshop.gold. Para cada tabla produce: descripción de negocio, clasificación de sensibilidad, owner placeholder, columnas con tipo/nullable/ejemplo, row count, rango de fechas, claves, relaciones y defectos conocidos. Clasifica customer_id e información financiera como restringida, y KPIs agregados como internos. Formatea la salida como Markdown exportable a Confluence y agrega un índice final.",
+          "expectedOutput": "Data Dictionary completo con relaciones, sensibilidad y estadísticas de las cinco tablas.",
+          "tips": [
+            "La clasificación debe alinearse con las propiedades de tabla creadas por el generador."
+          ],
+          "warningNote": null
+        },
+        {
+          "id": "de-step-8",
+          "stepNumber": 8,
+          "title": "Reflexión: lleva el patrón a producción",
+          "description": "Identifica cómo aplicar los patrones sin copiar datos ni configuraciones del workshop.",
+          "prompt": null,
+          "expectedOutput": null,
+          "tips": [
+            "¿Qué fuente de solicitudes o pagos priorizarías para un primer pipeline?",
+            "¿Qué regla DQ debería bloquear la publicación de indicadores?",
+            "¿Qué resumen JSON necesitaría el equipo de soporte para operar el Job?"
+          ],
+          "warningNote": null
+        }
+      ],
+      "faq": [
+        {"question": "No tengo acceso a workshop.gold", "answer": "Solicita USE CATALOG, USE SCHEMA y SELECT sobre las tablas del workshop."},
+        {"question": "¿Los datos corresponden a clientes reales?", "answer": "No. Todo el dataset es sintético y fue creado exclusivamente para capacitación."},
+        {"question": "¿Puedo usar otro catálogo?", "answer": "Sí. Cambia CATALOG y SCHEMA en el generador y actualiza los prompts."},
+        {"question": "¿Por qué existen errores intencionales?", "answer": "Permiten practicar reconciliación, profiling y controles de calidad con casos reproducibles."}
+      ]
+    },
+    {
+      "id": "bi-analytics",
+      "title": "BI & Analytics",
+      "subtitle": "Cartera, mora, aprobación y rentabilidad",
+      "description": "Convierte preguntas de riesgo de crédito en SQL, Metric Views, Genie Spaces y dashboards ejecutivos.",
+      "icon": "📊",
+      "color": "#00843D",
+      "estimatedMinutes": 105,
+      "participantCount": 0,
+      "steps": [
+        {
+          "id": "bi-step-1",
+          "stepNumber": 1,
+          "title": "Analiza la cartera por región",
+          "description": "Genera una consulta ejecutiva desde lenguaje natural.",
+          "prompt": "Escribe una consulta Databricks SQL que muestre por region_code y region_name: saldo total, saldo con más de 30 días de mora, tasa de mora por saldo, número de créditos, ticket promedio, default_rate y porcentaje del saldo consolidado. Usa workshop.gold.fact_cartera_creditos, evita dividir por cero y ordena por saldo total descendente.",
+          "expectedOutput": "Ocho regiones con exposición, mora, default y participación del saldo.",
+          "tips": ["Usa SUM(CASE WHEN days_past_due > 30 THEN outstanding_balance_cop ELSE 0 END)."],
+          "warningNote": null
+        },
+        {
+          "id": "bi-step-2",
+          "stepNumber": 2,
+          "title": "Traduce una medida DAX a SQL",
+          "description": "Compara la tasa de mora de los últimos 90 días con el mismo periodo del año anterior.",
+          "prompt": "Traduce a Databricks SQL una medida que calcule por región: tasa de mora actual = saldo con days_past_due > 30 / saldo total para los últimos 90 días; tasa del mismo periodo del año anterior; delta YoY en puntos porcentuales. Usa workshop.gold.fact_cartera_creditos y application_date como fecha. Implementa CTEs claros, manejo de NULL y DIVIDE seguro.",
+          "expectedOutput": "Consulta con tasa actual, tasa previa y delta YoY por región.",
+          "tips": ["Expresa el delta en puntos porcentuales, no como variación relativa."],
+          "warningNote": null
+        },
+        {
+          "id": "bi-step-3",
+          "stepNumber": 3,
+          "title": "Define Metric Views de riesgo",
+          "description": "Centraliza la semántica de mora, aprobación y desembolsos.",
+          "prompt": "Genera YAML y comandos CREATE METRIC VIEW para: 1) credit_portfolio_metrics sobre workshop.gold.fact_cartera_creditos con saldo, saldo_vencido_30, tasa_mora, default_rate, ticket_promedio y dimensiones region_code, segment, product_type, delinquency_bucket, application_date; 2) credit_funnel_daily sobre workshop.gold.fact_kpis_diarios con solicitudes, aprobadas, approval_rate, conversion_rate, desembolsos y tiempo_decision, con dimensiones region_code, region_name y kpi_date. Incluye comentarios y formatos COP/porcentaje.",
+          "expectedOutput": "Dos definiciones semánticas reutilizables con medidas y dimensiones bancarias.",
+          "tips": ["Define tasa_mora con saldo, no solo con conteo de créditos."],
+          "warningNote": null
+        },
+        {
+          "id": "bi-step-4",
+          "stepNumber": 4,
+          "title": "Configura un Genie Space de riesgo",
+          "description": "Diseña instrucciones y preguntas de ejemplo para analistas de crédito.",
+          "prompt": "Genera la configuración de un Genie Space llamado 'Riesgo de Crédito - Workshop Banco Popular'. Instrucciones: responder en español, usar COP, citar tablas, aclarar que los datos son sintéticos, no mostrar customer_id ni filas individuales, definir tasa de mora por saldo y default_rate, y distinguir mora observada de predicción. Incluye las cinco tablas, 7 preguntas de ejemplo y GRANTs para el grupo credit_risk_analysts.",
+          "expectedOutput": "Instrucciones completas, preguntas de ejemplo y permisos mínimos sobre datos sintéticos.",
+          "tips": ["Incluye una pregunta sobre el aumento de mora de 2026-Q3 en Caribe, Norte y Sur Occidente."],
+          "warningNote": null
+        },
+        {
+          "id": "bi-step-5",
+          "stepNumber": 5,
+          "title": "Aplica AI Functions",
+          "description": "Clasifica riesgo y genera resúmenes ejecutivos con SQL.",
+          "prompt": "Genera tres consultas Databricks SQL: 1) ai_classify para clasificar 500 créditos en Riesgo Alto, Moderado o Bajo usando score, debt_to_income, days_past_due y product_type; 2) ai_extract para extraer el número secuencial de loan_id con formato CRED-00000001; 3) ai_query para producir un resumen ejecutivo de dos oraciones por región usando approval_rate, delinquency_rate, default_rate y disbursed_amount_cop del último mes. No envíes customer_id al modelo y usa databricks-claude-sonnet-4 cuando aplique.",
+          "expectedOutput": "Tres consultas seguras que trabajan con datos sintéticos y resultados agregados.",
+          "tips": ["Limita las filas de ai_classify para controlar costo y latencia."],
+          "warningNote": "Requiere Foundation Model API y permisos para AI Functions."
+        },
+        {
+          "id": "bi-step-6",
+          "stepNumber": 6,
+          "title": "Diseña un dashboard ejecutivo",
+          "description": "Crea las consultas para un tablero de cartera y originación.",
+          "prompt": "Genera SQL para un dashboard con: KPI cards de saldo, tasa de mora, default_rate, aprobación, desembolsos y tiempo de decisión con comparación vs periodo anterior; línea mensual de mora por región; barras de saldo vencido por producto; distribución de cartera por segmento; tabla ejecutiva regional; heatmap de mora por producto y segmento; funnel solicitudes-aprobadas-desembolsadas. Usa workshop.gold.* y alias en español.",
+          "expectedOutput": "Siete datasets listos para configurar visualizaciones de AI/BI Dashboard.",
+          "tips": ["Usa escalas y denominadores consistentes para comparar regiones."],
+          "warningNote": null
+        },
+        {
+          "id": "bi-step-7",
+          "stepNumber": 7,
+          "title": "Formula preguntas de supervisor",
+          "description": "Combina cartera, pagos y KPIs en preguntas de negocio de varios pasos.",
+          "prompt": "Propón cinco preguntas complejas para un supervisor de riesgo que requieran combinar fact_cartera_creditos, fact_transacciones y fact_kpis_diarios. Para cada pregunta explica las tablas, joins, métricas y filtros requeridos. Incluye una investigación de causa del aumento de mora 2026-Q3 y una comparación entre segmentos Independiente y Pensionado.",
+          "expectedOutput": "Cinco preguntas analíticas con plan de consulta verificable.",
+          "tips": ["Evita inferir causalidad; separa correlación, evidencia y posibles hipótesis."],
+          "warningNote": null
+        },
+        {
+          "id": "bi-step-8",
+          "stepNumber": 8,
+          "title": "Reflexión: decisiones con datos",
+          "description": "Conecta las métricas con decisiones de originación y cobranza.",
+          "prompt": null,
+          "expectedOutput": null,
+          "tips": [
+            "¿Qué indicador debe tener una definición semántica única?",
+            "¿Qué pregunta puede responder Genie y cuál requiere revisión humana?",
+            "¿Qué visualización ayuda a priorizar acciones de cobranza?"
+          ],
+          "warningNote": null
+        }
+      ],
+      "faq": [
+        {"question": "¿Qué diferencia hay entre mora y default?", "answer": "Mora se calcula con días de atraso; default_flag es una etiqueta sintética de incumplimiento para el ejercicio."},
+        {"question": "Genie muestra identificadores individuales", "answer": "Refuerza las instrucciones del Space para responder solo con agregados y revisa los permisos de las tablas."},
+        {"question": "¿Las cifras son oficiales del banco?", "answer": "No. Son datos sintéticos diseñados para capacitación."},
+        {"question": "AI Functions no responde", "answer": "Verifica que el warehouse tenga Foundation Model API y permisos de ejecución."}
+      ]
+    },
+    {
+      "id": "data-science",
+      "title": "Data Science & ML",
+      "subtitle": "Predicción de incumplimiento y explicabilidad",
+      "description": "Explora la cartera, crea features, entrena un modelo de default, evalúa sesgos, registra en MLflow y diseña monitoreo.",
+      "icon": "🧠",
+      "color": "#00A67E",
+      "estimatedMinutes": 105,
+      "participantCount": 0,
+      "steps": [
+        {
+          "id": "ds-step-1",
+          "stepNumber": 1,
+          "title": "Explora la cartera sintética",
+          "description": "Identifica distribuciones, segmentos y señales de incumplimiento.",
+          "prompt": "Haz un EDA de workshop.gold.fact_cartera_creditos: estadísticas numéricas, distribución de loan_amount_cop y outstanding_balance_cop, default_rate por producto/segmento/región, mora por bucket, correlación entre score/DTI/tasa/saldo/default, evolución mensual de originaciones y tabla de calidad. Usa Plotly y aclara en cada salida que los datos son sintéticos.",
+          "expectedOutput": "Notebook con visualizaciones, hallazgos reproducibles y controles de calidad previos al modelado.",
+          "tips": ["No entrenes antes de aislar los registros con defects DQ intencionales."],
+          "warningNote": null
+        },
+        {
+          "id": "ds-step-2",
+          "stepNumber": 2,
+          "title": "Construye features de riesgo",
+          "description": "Prepara un dataset temporal para predecir default_flag.",
+          "prompt": "Crea un pipeline PySpark de feature engineering desde fact_cartera_creditos. Filtra scores 300-850, DTI 0-1, días de mora >=0 y saldo <= monto original. Features: loan_to_income, balance_ratio, installment_to_income, loan_age_days, months_to_maturity, credit_score_at_origination, debt_to_income, interest_rate_ea, term_months y one-hot encoding de segment, product_type y region_code. Evita usar days_past_due o delinquency_bucket como features por leakage. Split temporal: train antes de 2026-07-01 y test desde esa fecha. Muestra distribución de default_flag.",
+          "expectedOutput": "Dataset limpio, pipeline de features y split temporal sin fuga de información.",
+          "tips": ["days_past_due revela el resultado y debe excluirse del modelo de originación."],
+          "warningNote": null
+        },
+        {
+          "id": "ds-step-3",
+          "stepNumber": 3,
+          "title": "Entrena y registra un modelo de default",
+          "description": "Usa XGBoost y MLflow para evaluar discriminación y calibración.",
+          "prompt": "Entrena XGBClassifier con el dataset del paso anterior. Usa mlflow.set_experiment('/workshop/credit-default-banco-popular'), calcula scale_pos_weight, registra params y métricas AUC-ROC, PR-AUC, Gini, KS, precision, recall, F1, Brier score y matriz de confusión. Registra curva ROC, precision-recall y calibración como artefactos. Loguea el modelo y regístralo en Unity Catalog como workshop.gold.credit_default_model. Agrega tags domain='credit-risk' y data_origin='synthetic'.",
+          "expectedOutput": "Run MLflow completo, modelo en UC y artefactos de evaluación.",
+          "tips": ["PR-AUC y calibración son importantes cuando el evento de default es minoritario."],
+          "warningNote": null
+        },
+        {
+          "id": "ds-step-4",
+          "stepNumber": 4,
+          "title": "Explica y evalúa el modelo",
+          "description": "Revisa SHAP, estabilidad y diferencias de desempeño entre segmentos.",
+          "prompt": "Genera un notebook que cargue el modelo registrado y calcule: importancia global SHAP, explicación local para 10 observaciones sintéticas, métricas por segment y region_code, tasa de aprobación simulada a un umbral fijo, calibration error y PSI entre train/test. No uses atributos protegidos ni conviertas el resultado en una decisión automática. Produce una Model Review con riesgos, limitaciones y controles humanos.",
+          "expectedOutput": "Análisis de explicabilidad, estabilidad y desempeño por cohortes con limitaciones explícitas.",
+          "tips": ["Diferencias de métrica no demuestran discriminación; requieren investigación y gobernanza."],
+          "warningNote": "El modelo es educativo y no debe usarse para decisiones reales de crédito."
+        },
+        {
+          "id": "ds-step-5",
+          "stepNumber": 5,
+          "title": "Diseña Model Serving",
+          "description": "Prepara un endpoint con contrato, monitoreo y revisión humana.",
+          "prompt": "Genera código con Databricks SDK para seleccionar la versión del modelo con mejor PR-AUC, asignar alias Champion y crear un endpoint serverless workshop-credit-default. Incluye request de prueba sintético, esquema de entrada/salida, manejo de errores, logging sin customer_id, umbral configurable y respuesta con probability, risk_band y requires_manual_review. Genera una Model Card en Markdown.",
+          "expectedOutput": "Código de endpoint, prueba sintética, contrato de inferencia y Model Card.",
+          "tips": ["La salida debe apoyar la revisión, no reemplazar la decisión del analista."],
+          "warningNote": null
+        },
+        {
+          "id": "ds-step-6",
+          "stepNumber": 6,
+          "title": "Compara modelos por producto",
+          "description": "Entrena cohortes en paralelo y determina si justifican modelos separados.",
+          "prompt": "Genera un notebook con applyInPandas que entrene un modelo ligero por product_type para cohortes con al menos 1.000 registros y 100 defaults. Retorna product_type, n_loans, n_defaults, auc_roc, pr_auc, brier_score y run_id. Compara con el modelo global y recomienda mantener un modelo separado solo si mejora PR-AUC y calibración de forma consistente.",
+          "expectedOutput": "Tabla comparativa de modelos por producto y recomendación basada en evidencia.",
+          "tips": ["Evita modelos por cohortes pequeñas porque sus métricas son inestables."],
+          "warningNote": null
+        },
+        {
+          "id": "ds-step-7",
+          "stepNumber": 7,
+          "title": "Monitorea drift y calidad",
+          "description": "Detecta cambios en score, DTI, tasa de mora y desempeño.",
+          "prompt": "Crea un notebook de monitoreo mensual que calcule PSI y KS para credit_score_at_origination, debt_to_income, loan_amount_cop y product_type; tasa de missing; default_rate observado; AUC y Brier cuando exista etiqueta; volumen por segmento; alertas WARN/FAIL configurables. Escribe resultados en workshop.gold.model_monitoring_credit_default y termina con resumen JSON.",
+          "expectedOutput": "Tabla histórica de monitoreo, reglas de alerta y resumen ejecutable por Job.",
+          "tips": ["Separa drift de datos, drift de concepto y degradación de calidad."],
+          "warningNote": null
+        },
+        {
+          "id": "ds-step-8",
+          "stepNumber": 8,
+          "title": "Reflexión: IA responsable",
+          "description": "Define los controles necesarios antes de cualquier uso real.",
+          "prompt": null,
+          "expectedOutput": null,
+          "tips": [
+            "¿Qué feature eliminarías por leakage o riesgo de uso indebido?",
+            "¿Qué casos deben ir siempre a revisión humana?",
+            "¿Qué evidencia guardarías para auditoría del modelo?"
+          ],
+          "warningNote": null
+        }
+      ],
+      "faq": [
+        {"question": "El PR-AUC es bajo", "answer": "Compara contra la prevalencia base, revisa leakage, split temporal y calidad antes de ajustar hiperparámetros."},
+        {"question": "¿Puedo usar days_past_due como feature?", "answer": "No para un modelo de originación: revelaría el resultado futuro y causaría leakage."},
+        {"question": "Model Serving tarda en iniciar", "answer": "El cold start serverless puede tardar varios minutos; continúa con explicabilidad mientras inicia."},
+        {"question": "¿El modelo puede aprobar créditos reales?", "answer": "No. Es un ejercicio educativo con datos sintéticos y requiere controles formales antes de cualquier uso real."}
+      ]
+    },
+    {
+      "id": "data-governance",
+      "title": "Data Governance",
+      "subtitle": "Calidad, privacidad y control de acceso",
+      "description": "Implementa calidad de datos, clasificación, enmascaramiento, acceso por región y evidencia para riesgo de crédito.",
+      "icon": "🛡️",
+      "color": "#00542A",
+      "estimatedMinutes": 105,
+      "participantCount": 0,
+      "steps": [
+        {
+          "id": "gov-step-1",
+          "stepNumber": 1,
+          "title": "Genera checks de calidad crediticia",
+          "description": "Valida claves, rangos y consistencia de cartera.",
+          "prompt": "Genera funciones PySpark check_nulls, check_duplicates, check_referential_integrity, check_value_range y check_delinquency_consistency. Esta última valida Al_dia=0, 1-30, 31-60, 61-90 y Mayor_90. Cada función retorna check_name, table_name, status, metric, detail y regulatory_impact. Prueba contra dim_clientes, fact_transacciones y fact_cartera_creditos; valida score 300-850, DTI 0-1, saldo <= monto original, fechas coherentes y días de mora >=0.",
+          "expectedOutput": "Cinco funciones que detectan los defectos inyectados y clasifican su impacto.",
+          "tips": ["Una falla crítica debe bloquear indicadores y datasets de entrenamiento."],
+          "warningNote": null
+        },
+        {
+          "id": "gov-step-2",
+          "stepNumber": 2,
+          "title": "Perfila todas las tablas",
+          "description": "Descubre automáticamente anomalías, sensibilidad y relaciones.",
+          "prompt": "Crea un notebook de profiling de workshop.gold: row count, NULLs, duplicados en claves, rangos y outliers numéricos, fechas futuras, categorías inconsistentes, FKs huérfanas y propiedades de tabla. Clasifica columnas como Identificador, Financiera Restringida, Riesgo Restringido, Interna o Pública. Produce scorecard Tabla | Checks | Passed | Failed | Score DQ | Sensibilidad.",
+          "expectedOutput": "Profiling de cinco tablas y scorecard que evidencia los defectos intencionales.",
+          "tips": ["No muestres customer_id completos en el reporte; usa conteos y ejemplos enmascarados."],
+          "warningNote": null
+        },
+        {
+          "id": "gov-step-3",
+          "stepNumber": 3,
+          "title": "Construye un framework DQ configurable",
+          "description": "Define reglas como datos y ejecuta controles reutilizables.",
+          "prompt": "Diseña un diccionario dq_rules para las cinco tablas con al menos 20 reglas: nulls, duplicates, range, allowed_values, date_order, referential_integrity y delinquency_consistency. Crea run_all_checks(dq_rules, catalog, schema) que retorne run_id, timestamp, table_name, check_name, status, metric, detail y regulatory_impact. Ejecuta, muestra resultados y escribe en workshop.gold.dq_audit_log en modo APPEND.",
+          "expectedOutput": "Framework con 20+ reglas, resultados auditables e historial de ejecuciones.",
+          "tips": ["Usa reglas configurables para separar lógica técnica de decisiones de gobierno."],
+          "warningNote": null
+        },
+        {
+          "id": "gov-step-4",
+          "stepNumber": 4,
+          "title": "Diseña CLS, masking y RLS",
+          "description": "Aplica acceso mínimo para identificadores, ingresos, scores y saldos.",
+          "prompt": "Genera SQL de Unity Catalog para: enmascarar customer_id para usuarios fuera de credit_risk_team; mostrar monthly_income_cop y credit_score solo a credit_risk_team y compliance_team; mostrar saldos individuales solo a collections_team y agregarlos para otros; implementar row filter por region_code usando una tabla users_region_access(username, region_code, role); aplicar la misma RLS a cartera y KPIs; incluir GRANTs y queries de validación. Explica el contexto de Habeas Data, Ley 1266/1581 y SARC sin afirmar que el código por sí solo garantiza cumplimiento.",
+          "expectedOutput": "Funciones de masking y row filters, tabla de mapeo, GRANTs y pruebas por rol.",
+          "tips": ["Las políticas de UC también se respetan desde dashboards y Genie."],
+          "warningNote": "La ejecución requiere ownership de tablas y definición real de grupos."
+        },
+        {
+          "id": "gov-step-5",
+          "stepNumber": 5,
+          "title": "Crea una Data Academy de riesgo",
+          "description": "Enseña SQL con ejercicios de cartera sintética.",
+          "prompt": "Genera un notebook educativo 'Análisis de Cartera con SQL en Databricks': introducción, SELECT, filtros de mora, GROUP BY para tasa de mora, JOIN clientes-cartera, funciones ventana para ranking regional y quiz final de 5 preguntas. Cada lección debe tener explicación, ejercicio, hint y solución. Usa workshop.gold y recuerda que son datos sintéticos.",
+          "expectedOutput": "Notebook de capacitación con seis lecciones y quiz bancario.",
+          "tips": ["No uses consultas que expongan identificadores individuales en ejemplos compartidos."],
+          "warningNote": null
+        },
+        {
+          "id": "gov-step-6",
+          "stepNumber": 6,
+          "title": "Genera el Data Dictionary de auditoría",
+          "description": "Documenta definiciones, sensibilidad, lineage y calidad.",
+          "prompt": "Auto-genera un Data Dictionary Markdown para las cinco tablas. Incluye definición de negocio, owner placeholder, sensibilidad, columnas, claves, relaciones, estadísticas, TBLPROPERTIES, reglas DQ y notas de uso. Agrega un glosario para saldo, mora 30+, default, approval_rate, conversion_rate y tiempo de decisión. Formatea para Confluence.",
+          "expectedOutput": "Documento de auditoría con inventario, glosario y evidencia de calidad.",
+          "tips": ["Mantén una definición única de tasa de mora en el glosario y Metric View."],
+          "warningNote": null
+        },
+        {
+          "id": "gov-step-7",
+          "stepNumber": 7,
+          "title": "Agenda el monitoreo DQ",
+          "description": "Convierte el framework en un control recurrente antes de publicar KPIs.",
+          "prompt": "Genera notebook dq_runner_credit.py que cargue reglas, ejecute controles, escriba dq_audit_log, emita JSON de alertas y termine con resumen JSON. Crea un Lakeflow Job serverless diario a las 05:30 America/Bogota, con notificaciones si hay FAIL de impacto High y tags domain='credit-risk', control='data-quality', data_origin='synthetic'. Agrega consultas de tendencia semanal, regresiones PASS a FAIL y checks con más fallas.",
+          "expectedOutput": "Runner idempotente, Job programado, alertas y consultas de seguimiento.",
+          "tips": ["El Job debe fallar de forma explícita si una regla High no cumple."],
+          "warningNote": null
+        },
+        {
+          "id": "gov-step-8",
+          "stepNumber": 8,
+          "title": "Reflexión: confianza y cumplimiento",
+          "description": "Prioriza controles que reduzcan riesgo operativo y regulatorio.",
+          "prompt": null,
+          "expectedOutput": null,
+          "tips": [
+            "¿Qué dato requiere masking antes de habilitar Genie?",
+            "¿Qué falla DQ puede cambiar materialmente la tasa de mora?",
+            "¿Qué evidencia necesita un auditor para reproducir el indicador?"
+          ],
+          "warningNote": null
+        }
+      ],
+      "faq": [
+        {"question": "¿Las políticas SQL garantizan cumplimiento?", "answer": "No por sí solas. Son controles técnicos que deben integrarse con políticas, procesos y revisión legal/compliance."},
+        {"question": "No puedo crear masks o row filters", "answer": "Necesitas ownership de las tablas y permisos para crear funciones en el schema."},
+        {"question": "¿Por qué enmascarar customer_id si es sintético?", "answer": "Permite practicar el patrón correcto antes de trabajar con datos sensibles."},
+        {"question": "¿Cómo valido RLS?", "answer": "Usa identidades o grupos de prueba y compara conteos agregados por región sin exponer filas individuales."}
+      ]
+    }
+  ]
+}
