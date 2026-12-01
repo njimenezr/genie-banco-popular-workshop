@@ -23,3 +23,7 @@
 - Confirmé acceso ADMIN al owner de GitHub `njimenezr`.
 - Revisé archivos locales, amplié `.gitignore` y ejecuté un escaneo de patrones de secretos sin hallazgos.
 - Preparé la publicación con historial limpio para no heredar commits ni assets eliminados del workshop base.
+- Creé el repositorio público `https://github.com/njimenezr/genie-banco-popular-workshop`.
+- Inicialicé un historial nuevo en `main`; el commit raíz fue `b855268`.
+- Los hooks pre-commit y pre-push ejecutaron escaneo de secretos sin bloquear la publicación.
+- Publiqué `main` y verifiqué en GitHub que el repositorio es `PUBLIC` y que `main` es la rama por defecto.
